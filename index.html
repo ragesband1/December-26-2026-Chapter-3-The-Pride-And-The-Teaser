@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Pride And The Teaser — 3D RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #0b1020;
+      color: #f8fafc;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Glass panels & RPG accents */
+    .glass {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px;
+    }
+
+    .rpg-btn {
+      background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+      border: 1px solid rgba(191, 219, 254, 0.35);
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255,255,255,0.25);
+      transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+    }
+    .rpg-btn:hover {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+    }
+    .rpg-btn:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .rpg-btn-gold {
+      background: linear-gradient(135deg, #d97706 0%, #eab308 100%);
+      color: #0f172a;
+      border: 1px solid rgba(254, 240, 138, 0.6);
+      box-shadow: 0 6px 18px rgba(234, 179, 8, 0.3);
+    }
+
+    .rpg-btn-emerald {
+      background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+      border: 1px solid rgba(167, 243, 208, 0.45);
+    }
+
+    .rpg-btn-rose {
+      background: linear-gradient(135deg, #be123c 0%, #e11d48 100%);
+      border: 1px solid rgba(254, 205, 211, 0.45);
+    }
+
+    .bar-fill {
+      transition: width 0.25s ease;
+    }
+
+    /* Touch D-pad */
+    .touch-zone {
+      touch-action: none;
+    }
+
+    /* Custom scrollbar inside modals */
+    .scroll-thin::-webkit-scrollbar {
+      width: 6px;
+    }
+    .scroll-thin::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Toast / Floating Notification -->
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-4 w-full max-w-md"></div>
+
+  <!-- Top HUD -->
+  <div id="hud-top" class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+    <!-- Player Stats -->
+    <div class="glass p-3 w-full sm:w-80 pointer-events-auto">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="hud-char-badge" class="px-2 py-0.5 text-xs font-bold rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-400/40 truncate">Soflamya</span>
+          <span id="hud-class-badge" class="text-xs text-amber-300 font-semibold truncate">Scholar</span>
+        </div>
+        <div class="text-xs font-bold text-slate-200 shrink-0">
+          Lv.<span id="hud-level">1</span> · <span id="hud-sp" class="text-emerald-300">0 SP</span>
+        </div>
+      </div>
+
+      <!-- HP -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+          <span>Resolve (HP)</span>
+          <span id="hud-hp-text">100 / 100</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="hud-hp-bar" class="bar-fill h-full bg-gradient-to-r from-rose-500 to-pink-400" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- MP -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+          <span>Focus (MP)</span>
+          <span id="hud-mp-text">60 / 60</span>
+        </div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div id="hud-mp-bar" class="bar-fill h-full bg-gradient-to-r from-sky-500 to-indigo-400" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- XP & Karma -->
+      <div class="grid grid-cols-2 gap-2 text-[11px]">
+        <div>
+          <div class="flex justify-between text-slate-300 mb-0.5">
+            <span>XP</span>
+            <span id="hud-xp-text">0/100</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="hud-xp-bar" class="bar-fill h-full bg-emerald-400" style="width:0%"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-slate-300 mb-0.5">
+            <span>Karma</span>
+            <span id="hud-karma-text" class="text-amber-300">50</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="hud-karma-bar" class="bar-fill h-full bg-amber-400" style="width:50%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Quest Tracker (Desktop/Tablet) -->
+    <div class="glass px-3.5 py-2.5 hidden md:block max-w-sm pointer-events-auto">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span class="text-[11px] uppercase tracking-wider font-bold text-amber-300">Active Quest</span>
+        <span id="hud-redeemed-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Froid: Pride</span>
+      </div>
+      <div id="hud-quest-title" class="text-sm font-bold text-white leading-snug">Attend Ms. Lufia's Lecture</div>
+      <div id="hud-quest-desc" class="text-xs text-slate-300 mt-0.5">Talk to Ms. Lufia near the campus fountain to learn about pride and teasing.</div>
+    </div>
+
+    <!-- Right Mini-map & Quick Actions -->
+    <div class="flex items-start gap-2 pointer-events-auto">
+      <div class="glass p-2 flex flex-col items-center">
+        <canvas id="minimap-canvas" width="112" height="112" class="rounded-lg bg-slate-950/90 border border-slate-700"></canvas>
+        <span class="text-[10px] text-slate-400 mt-1">Nagaraya Campus</span>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <button onclick="Game.toggleCamMode()" class="glass px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-800/90 cursor-pointer" title="Toggle Camera (V)">Cam: <span id="hud-cam-mode">3rd</span></button>
+        <button onclick="Game.switchCharacter()" class="glass px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-800/90 cursor-pointer" title="Switch Protagonist">Swap Hero</button>
+        <button onclick="Game.toggleAudio()" class="glass px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-800/90 cursor-pointer" id="hud-audio-btn">SFX: ON</button>
+        <button onclick="Game.openModal('menu')" class="rpg-btn px-2.5 py-1.5 text-xs font-bold cursor-pointer">Menu (M)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interact Prompt -->
+  <div id="interact-prompt" class="fixed bottom-28 left-1/2 -translate-x-1/2 z-20 hidden pointer-events-none">
+    <div class="glass px-4 py-2 text-sm font-semibold text-amber-200 border-amber-400/50 shadow-lg">
+      Press <span class="px-1.5 py-0.5 bg-amber-400 text-slate-950 rounded font-extrabold mx-1">E</span> or Tap to <span id="interact-label">Interact</span>
+    </div>
+  </div>
+
+  <!-- Bottom Action Bar (Desktop & Mobile) -->
+  <div id="hud-bottom" class="fixed bottom-3 left-3 right-3 z-20 flex items-end justify-between gap-2 pointer-events-none">
+    <!-- Touch D-Pad (Mobile/Tablet) -->
+    <div class="touch-zone glass p-2 grid grid-cols-3 gap-1 pointer-events-auto md:hidden">
+      <div></div>
+      <button data-dir="up" class="touch-dir w-11 h-11 rounded-lg bg-slate-800/90 active:bg-indigo-500 font-bold">▲</button>
+      <div></div>
+      <button data-dir="left" class="touch-dir w-11 h-11 rounded-lg bg-slate-800/90 active:bg-indigo-500 font-bold">◀</button>
+      <button onclick="Game.interactNearest()" class="w-11 h-11 rounded-lg bg-amber-500/80 text-slate-950 font-extrabold text-xs">E</button>
+      <button data-dir="right" class="touch-dir w-11 h-11 rounded-lg bg-slate-800/90 active:bg-indigo-500 font-bold">▶</button>
+      <div></div>
+      <button data-dir="down" class="touch-dir w-11 h-11 rounded-lg bg-slate-800/90 active:bg-indigo-500 font-bold">▼</button>
+      <div></div>
+    </div>
+
+    <!-- Action Shortcuts -->
+    <div class="mx-auto glass px-3 py-2 flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
+      <button onclick="Game.actionAttack()" class="rpg-btn px-3 py-1.5 text-xs font-bold cursor-pointer">Space: Calm Pulse</button>
+      <button onclick="Game.interactNearest()" class="rpg-btn-gold px-3 py-1.5 text-xs font-bold rounded-xl cursor-pointer">E: Interact</button>
+      <button onclick="Game.openModal('inventory')" class="glass px-3 py-1.5 text-xs font-semibold hover:bg-slate-800 cursor-pointer">I: Bag</button>
+      <button onclick="Game.openModal('skills')" class="glass px-3 py-1.5 text-xs font-semibold hover:bg-slate-800 cursor-pointer">K: Skills</button>
+      <button onclick="Game.openModal('quests')" class="glass px-3 py-1.5 text-xs font-semibold hover:bg-slate-800 cursor-pointer">Q: Quests</button>
+      <button onclick="Game.openModal('codex')" class="glass px-3 py-1.5 text-xs font-semibold hover:bg-slate-800 cursor-pointer">C: Story</button>
+    </div>
+
+    <!-- Controls Hint (Desktop) -->
+    <div class="glass px-3 py-2 text-[11px] text-slate-300 hidden lg:block pointer-events-auto">
+      WASD/Arrows Move · Drag/Mouse Look · Space Pulse · E Talk/Battle · V Cam
+    </div>
+  </div>
+
+  <!-- Dialogue Modal -->
+  <div id="dialogue-modal" class="fixed inset-x-3 bottom-20 z-30 hidden justify-center pointer-events-none">
+    <div class="glass p-5 w-full max-w-2xl pointer-events-auto border-indigo-400/40 shadow-2xl">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span id="dlg-speaker" class="text-base font-extrabold text-amber-300">Ms. Lufia</span>
+          <span id="dlg-role" class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Psychology Teacher</span>
+        </div>
+        <button onclick="Game.closeDialogue()" class="text-slate-400 hover:text-white text-sm font-bold px-2 cursor-pointer">✕</button>
+      </div>
+      <p id="dlg-text" class="text-sm sm:text-base text-slate-100 leading-relaxed mb-4"></p>
+      <div id="dlg-choices" class="flex flex-wrap gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Turn-Based Debate / Resolve Battle Modal -->
+  <div id="battle-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 bg-slate-950/80 backdrop-blur-sm">
+    <div class="glass p-5 w-full max-w-2xl border-rose-400/40 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <span class="text-xs uppercase tracking-wider font-bold text-rose-300">Turn-Based Resolve Debate</span>
+          <h2 id="battle-enemy-name" class="text-xl font-extrabold text-white">Teaser Specter</h2>
+        </div>
+        <span id="battle-turn-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/30 text-indigo-200">Your Turn</span>
+      </div>
+
+      <!-- Enemy vs Player Bars -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+        <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
+          <div class="flex justify-between text-xs font-semibold mb-1">
+            <span class="text-emerald-300" id="battle-player-name">Soflamya</span>
+            <span id="battle-player-hp">100/100 HP</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mb-1.5">
+            <div id="battle-player-hp-bar" class="bar-fill h-full bg-emerald-400" style="width:100%"></div>
+          </div>
+          <div class="text-[11px] text-sky-300" id="battle-player-mp">MP: 60/60</div>
+        </div>
+
+        <div class="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
+          <div class="flex justify-between text-xs font-semibold mb-1">
+            <span class="text-rose-300" id="battle-enemy-label">Pride / Ego</span>
+            <span id="battle-enemy-hp">80/80</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden mb-1.5">
+            <div id="battle-enemy-hp-bar" class="bar-fill h-full bg-rose-500" style="width:100%"></div>
+          </div>
+          <div class="text-[11px] text-amber-300" id="battle-enemy-intent">Intent: Arrogant Tease</div>
+        </div>
+      </div>
+
+      <!-- Battle Log -->
+      <div id="battle-log" class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 h-28 overflow-y-auto scroll-thin text-xs sm:text-sm text-slate-200 space-y-1 mb-4"></div>
+
+      <!-- Moves -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button onclick="Game.battleMove('empathy')" class="rpg-btn p-2.5 text-xs font-bold cursor-pointer">
+          Empathy Strike<br><span class="text-[10px] opacity-80">0 MP · DMG</span>
+        </button>
+        <button onclick="Game.battleMove('logic')" class="rpg-btn-emerald p-2.5 text-xs font-bold rounded-xl cursor-pointer">
+          Logic Shield<br><span class="text-[10px] opacity-80">15 MP · Guard+DMG</span>
+        </button>
+        <button onclick="Game.battleMove('calm')" class="glass p-2.5 text-xs font-bold hover:bg-slate-800 cursor-pointer">
+          Calm Breath<br><span class="text-[10px] text-sky-300">10 MP · +25 HP</span>
+        </button>
+        <button onclick="Game.battleMove('redemption')" class="rpg-btn-gold p-2.5 text-xs font-bold rounded-xl cursor-pointer">
+          Redemption<br><span class="text-[10px] opacity-90">25 MP · Humility</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- General Modal (Menu, Inventory, Skills, Quests, Codex) -->
+  <div id="ui-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass p-5 w-full max-w-3xl max-h-[86vh] flex flex-col border-slate-500/40 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-700/80 pb-3 mb-4">
+        <div class="flex flex-wrap gap-1.5">
+          <button data-tab="menu" class="modal-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white cursor-pointer">Character</button>
+          <button data-tab="inventory" class="modal-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 cursor-pointer">Inventory</button>
+          <button data-tab="skills" class="modal-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 cursor-pointer">Skill Tree</button>
+          <button data-tab="quests" class="modal-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 cursor-pointer">Quests</button>
+          <button data-tab="codex" class="modal-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 cursor-pointer">Story Codex</button>
+        </div>
+        <button onclick="Game.closeModal()" class="text-slate-300 hover:text-white font-bold px-2.5 py-1 rounded-lg bg-slate-800 cursor-pointer">✕</button>
+      </div>
+      <div id="modal-body" class="overflow-y-auto scroll-thin pr-1 space-y-4 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Title / Start Overlay -->
+  <div id="title-overlay" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-indigo-950/90 to-slate-950">
+    <div class="glass p-6 sm:p-8 max-w-xl w-full text-center border-amber-400/30 shadow-2xl">
+      <div class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-amber-400/20 text-amber-300 border border-amber-400/40 mb-3">
+        Chapter 3 · By Lamsach Algorythms · March 2, 2017
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white mb-2">
+        The Pride And The Teaser
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-6">
+        Nagaraya Society College 3D RPG — Guided by Ms. Lufia's psychology lecture, stand with <span class="text-indigo-300 font-semibold">Soflamya</span> or switch to <span class="text-amber-300 font-semibold">Froid Vloyd</span> to confront teasing, rumor imps, and arrogant pride.
+      </p>
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button onclick="Game.startGame()" class="rpg-btn px-6 py-3 rounded-xl font-extrabold text-sm cursor-pointer">
+          Enter Nagaraya Campus
+        </button>
+        <button onclick="Game.startGame('codex')" class="rpg-btn-gold px-5 py-3 rounded-xl font-extrabold text-sm cursor-pointer">
+          Read Story & Moral Lesson
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * THE PRIDE AND THE TEASER — 3D RPG
+     * Single-file self-contained Three.js RPG with:
+     * 1) Player Character (Soflamya / Froid Vloyd switcher, HP, MP, Karma, XP, Level, Classes)
+     * 2) 3D World (Nagaraya Society College campus, fountain, benches, lecture hall, trees)
+     * 3) Camera & Controls (3rd/1st person, WASD/Arrows, drag/mouse look, safe pointer lock fallback, touch D-pad)
+     * 4) NPCs (Ms. Lufia, Froid Vloyd, classmates)
+     * 5) Main & Side Quests
+     * 6) Combat System (Action Calm Pulse + Turn-Based Resolve Debate)
+     * 7) Enemies & Boss (Teaser Specters, Rumor Imps, Boss: Pride Valedictorian Froid Vloyd -> Redeemed Ally)
+     * 8) Inventory & Equipment System
+     * 9) HUD & UI (Bars, Mini-map, Quest tracker, Modals, Story Codex)
+     * 10) Progression & Skill Tree (Empathy, Wisdom, Composure)
+     */
+
+    const STORY_DATA = {
+      title: "Chapter 3 — The Pride And The Teaser",
+      author: "By Lamsach Algorythms",
+      date: "March 2, 2017",
+      text: `Once upon a time teacher discuss what’s pride can be an effect of teaser. Pride is one of a negative effect to avoid even by young and old. This was discussed by Ms. Lufia, the teacher psychology wanted to save the behavior of the students suddenly a anonymous came to tease in other schools this named Froid Vloyd his known as an achiever for valedictorian in academic understanding one day he tease his classmates when he’d transfer also in beneficial school of Nagaraya Society College. The named who teased/bullied is Soflamya as long as Froid Vloyd tease Soflamya most, Soflamya warn he states too much depressed he said to it for all of his contact classmates they laugh for Froid Vloyd because of making arrogant he knew it’s not a good thing to criticize Soflamya in pride. Because of pride is the effect of tease Froid Vloyd changed his life to be good not provoke pride, because pride is a tease effect regarding to the study of Ms. Lufia.`,
+      moral: "Moral Lesson: Don’t attempt pride in very action because the result of karma teaser/temptation and even bullying acts is an effect deceitfulness, cowardice and also for arrogance."
+    };
+
+    // Procedural Web Audio SFX (zero external audio URLs)
+    const AudioFX = (() => {
+      let ctx = null;
+      let enabled = true;
+      function ensure() {
+        if (!enabled) return null;
+        try {
+          if (!ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) ctx = new AC();
+          }
+          if (ctx && ctx.state === 'suspended') ctx.resume();
+          return ctx;
+        } catch (e) {
+          return null;
+        }
+      }
+      function tone(freq, duration = 0.14, type = 'sine', gainVal = 0.08, delay = 0) {
+        const c = ensure();
+        if (!c) return;
+        const now = c.currentTime + delay;
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(g);
+        g.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+      return {
+        toggle() { enabled = !enabled; return enabled; },
+        isEnabled() { return enabled; },
+        blip() { tone(520, 0.08, 'triangle', 0.06); },
+        pulse() { tone(360, 0.14, 'sine', 0.09); tone(540, 0.18, 'triangle', 0.07, 0.05); },
+        hit() { tone(210, 0.16, 'sawtooth', 0.07); },
+        heal() { tone(440, 0.16, 'sine', 0.07); tone(660, 0.22, 'sine', 0.07, 0.08); },
+        levelUp() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 'triangle', 0.08, i * 0.08)); }
+      };
+    })();
+
+    const Game = (() => {
+      // Core State
+      const state = {
+        started: false,
+        activeCharacter: 'Soflamya', // 'Soflamya' | 'Froid Vloyd'
+        playerClass: 'Scholar', // 'Scholar' | 'Counselor' | 'Valedictorian'
+        level: 1,
+        xp: 0,
+        xpToNext: 100,
+        sp: 0,
+        hp: 100,
+        maxHp: 100,
+        mp: 60,
+        maxMp: 60,
+        karma: 50, // 0..100
+        camMode: '3rd', // '3rd' | '1st'
+        froidRedeemed: false,
+        lectureDone: false,
+        notesCollected: 0,
+        classmatesComforted: 0,
+        rumorsStopped: 0,
+        defeatedEnemies: new Set(),
+        skills: {
+          empathy: false,
+          wisdom: false,
+          composure: false
+        },
+        equipment: {
+          weapon: 'Fountain Pen',
+          accessory: 'Calm Badge'
+        },
+        inventory: [
+          { id: 'tea', name: 'Calm Tea', type: 'consumable', qty: 3, desc: 'Restores 35 HP & 15 MP.' },
+          { id: 'pen', name: 'Fountain Pen', type: 'weapon', power: 8, desc: '+8 Resolve/Empathy power.' },
+          { id: 'notebook', name: 'Psychology Notes', type: 'quest', qty: 0, desc: 'Ms. Lufia’s notes on pride & teasing.' },
+          { id: 'headphones', name: 'Quiet Headphones', type: 'accessory', guard: 6, desc: '+6 Guard against rumors.' },
+          { id: 'badge', name: 'Calm Badge', type: 'accessory', guard: 4, desc: '+4 Guard & +10 Max MP.' }
+        ],
+        quests: [
+          { id: 'main', title: "Attend Ms. Lufia's Lecture", desc: "Speak with Ms. Lufia near the fountain, then confront Froid Vloyd.", done: false, main: true },
+          { id: 'notes', title: "Gather Psychology Notes", desc: "Collect 3 glowing note scrolls across the campus.", done: false, main: false },
+          { id: 'comfort', title: "Comfort Depressed Classmates", desc: "Support classmates affected by teasing.", done: false, main: false },
+          { id: 'rumors', title: "Stop Rumor Teasers", desc: "Resolve Teaser Specters & Rumor Imps in debate.", done: false, main: false }
+        ],
+        battle: null,
+        modalTab: 'menu'
+      };
+
+      // Three.js references
+      let scene, camera, renderer, playerMesh, playerHead, playerRing;
+      let npcs = [];
+      let enemies = [];
+      let notePickups = [];
+      let colliders = [];
+      let pulseWave = null;
+      let minimapCtx = null;
+
+      // Input state
+      const keys = {};
+      const touchDirs = { up: false, down: false, left: false, right: false };
+      let yaw = 0;
+      let pitch = 0.25;
+      let isDragging = false;
+      let lastPointer = { x: 0, y: 0 };
+      let attackCooldown = 0;
+      let lastTime = performance.now();
+
+      function toast(msg, color = 'border-indigo-400/50 text-indigo-100') {
+        const wrap = document.getElementById('toast-container');
+        if (!wrap) return;
+        const el = document.createElement('div');
+        el.className = `glass px-4 py-2 text-xs sm:text-sm font-semibold shadow-xl ${color}`;
+        el.textContent = msg;
+        wrap.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.35s ease';
+          setTimeout(() => el.remove(), 380);
+        }, 2600);
+      }
+
+      function initThree() {
+        const canvas = document.getElementById('game-canvas');
+        minimapCtx = document.getElementById('minimap-canvas').getContext('2d');
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0d172a);
+        scene.fog = new THREE.FogExp2(0x0d172a, 0.011);
+
+        camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 220);
+
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        // Lighting
+        const hemi = new THREE.HemisphereLight(0xc7d2fe, 0x1e293b, 0.95);
+        scene.add(hemi);
+
+        const dir = new THREE.DirectionalLight(0xfffbeb, 1.15);
+        dir.position.set(28, 42, 22);
+        dir.castShadow = true;
+        dir.shadow.mapSize.width = 1024;
+        dir.shadow.mapSize.height = 1024;
+        dir.shadow.camera.near = 5;
+        dir.shadow.camera.far = 120;
+        const d = 48;
+        dir.shadow.camera.left = -d;
+        dir.shadow.camera.right = d;
+        dir.shadow.camera.top = d;
+        dir.shadow.camera.bottom = -d;
+        scene.add(dir);
+
+        buildCampus();
+        buildPlayer();
+        buildNPCs();
+        buildEnemies();
+        buildNotes();
+
+        window.addEventListener('resize', onResize);
+        bindInputs();
+      }
+
+      function addCollider(x, z, radius) {
+        colliders.push({ x, z, radius });
+      }
+
+      function buildCampus() {
+        // Campus ground
+        const groundGeo = new THREE.PlaneGeometry(110, 110);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Courtyard plaza
+        const plaza = new THREE.Mesh(
+          new THREE.CylinderGeometry(18, 18, 0.25, 32),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
+        );
+        plaza.position.set(0, 0.1, 0);
+        plaza.receiveShadow = true;
+        scene.add(plaza);
+
+        // Pathways
+        const pathMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+        const pathNS = new THREE.Mesh(new THREE.BoxGeometry(6, 0.16, 78), pathMat);
+        pathNS.position.set(0, 0.08, 0);
+        pathNS.receiveShadow = true;
+        scene.add(pathNS);
+
+        const pathEW = new THREE.Mesh(new THREE.BoxGeometry(78, 0.16, 6), pathMat);
+        pathEW.position.set(0, 0.08, 0);
+        pathEW.receiveShadow = true;
+        scene.add(pathEW);
+
+        // Central Fountain
+        const basin = new THREE.Mesh(
+          new THREE.CylinderGeometry(4.2, 4.6, 1.1, 24),
+          new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5 })
+        );
+        basin.position.set(0, 0.55, 0);
+        basin.castShadow = true;
+        basin.receiveShadow = true;
+        scene.add(basin);
+
+        const water = new THREE.Mesh(
+          new THREE.CylinderGeometry(3.6, 3.6, 0.85, 24),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.85 })
+        );
+        water.position.set(0, 0.72, 0);
+        scene.add(water);
+        addCollider(0, 0, 4.4);
+
+        // Nagaraya Society College Lecture Hall (North)
+        const hall = new THREE.Mesh(
+          new THREE.BoxGeometry(24, 10, 10),
+          new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.75 })
+        );
+        hall.position.set(0, 5, -28);
+        hall.castShadow = true;
+        hall.receiveShadow = true;
+        scene.add(hall);
+        addCollider(0, -28, 11);
+
+        // Campus Buildings (East & West)
+        const wingMat = new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.8 });
+        const eastWing = new THREE.Mesh(new THREE.BoxGeometry(10, 8, 20), wingMat);
+        eastWing.position.set(28, 4, 0);
+        eastWing.castShadow = true;
+        scene.add(eastWing);
+        addCollider(28, 0, 9);
+
+        const westWing = new THREE.Mesh(new THREE.BoxGeometry(10, 8, 20), wingMat);
+        westWing.position.set(-28, 4, 0);
+        westWing.castShadow = true;
+        scene.add(westWing);
+        addCollider(-28, 0, 9);
+
+        // Benches
+        const benchMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 });
+        [[-8, 8], [8, 8], [-8, -8], [8, -8]].forEach(([bx, bz]) => {
+          const bench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.8, 1.1), benchMat);
+          bench.position.set(bx, 0.4, bz);
+          bench.castShadow = true;
+          scene.add(bench);
+          addCollider(bx, bz, 1.5);
+        });
+
+        // Campus Trees
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.8 });
+        const treeCoords = [
+          [-16, -16], [16, -16], [-16, 16], [16, 16],
+          [-22, 28], [22, 28], [0, 32], [-34, -18], [34, -18]
+        ];
+        treeCoords.forEach(([tx, tz]) => {
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 3.2, 8), trunkMat);
+          trunk.position.set(tx, 1.6, tz);
+          trunk.castShadow = true;
+          scene.add(trunk);
+
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(2.6, 5.2, 8), leafMat);
+          crown.position.set(tx, 5.2, tz);
+          crown.castShadow = true;
+          scene.add(crown);
+          addCollider(tx, tz, 1.3);
+        });
+      }
+
+      function createCharacterMesh(colorHex, hatColorHex = null) {
+        const group = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.55, 0.72, 1.9, 14),
+          new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.6 })
+        );
+        body.position.y = 1.05;
+        body.castShadow = true;
+        group.add(body);
+
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.52, 16, 16),
+          new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
+        );
+        head.position.y = 2.45;
+        head.castShadow = true;
+        group.add(head);
+
+        if (hatColorHex) {
+          const hat = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.65, 0.65, 0.16, 4),
+            new THREE.MeshStandardMaterial({ color: hatColorHex })
+          );
+          hat.position.y = 2.98;
+          group.add(hat);
+        }
+        return { group, head };
+      }
+
+      function buildPlayer() {
+        const built = createCharacterMesh(0x38bdf8);
+        playerMesh = built.group;
+        playerHead = built.head;
+        playerMesh.position.set(0, 0, 13);
+
+        playerRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.9, 1.15, 28),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+        );
+        playerRing.rotation.x = -Math.PI / 2;
+        playerRing.position.y = 0.2;
+        playerMesh.add(playerRing);
+
+        scene.add(playerMesh);
+      }
+
+      function buildNPCs() {
+        const defs = [
+          {
+            id: 'lufia',
+            name: 'Ms. Lufia',
+            role: 'Psychology Teacher',
+            x: 6,
+            z: -3,
+            color: 0xa855f7,
+            hat: 0xfbbf24,
+            interact: () => {
+              state.lectureDone = true;
+              updateQuests();
+              openDialogue(
+                'Ms. Lufia',
+                'Psychology Teacher',
+                "Welcome to Nagaraya Society College. Pride born from teasing harms both the bullied and the teaser. Even a valedictorian like Froid Vloyd falls to arrogance. Speak with Froid near the lecture hall and help our classmates.",
+                [
+                  { label: "Take Psychology Notes (+15 XP)", action: () => { gainXp(15); closeDialogue(); } },
+                  { label: "Close", action: closeDialogue }
+                ]
+              );
+            }
+          },
+          {
+            id: 'froid',
+            name: 'Froid Vloyd',
+            role: 'Transfer Valedictorian',
+            x: 0,
+            z: -16,
+            color: 0xf59e0b,
+            hat: 0x1e293b,
+            interact: () => {
+              if (state.froidRedeemed) {
+                openDialogue(
+                  'Froid Vloyd',
+                  'Redeemed Ally',
+                  "I apologize for my arrogance, Soflamya. Ms. Lufia was right—teasing only breeds deceitfulness and cowardice. I stand with you now.",
+                  [{ label: "Stand Together", action: closeDialogue }]
+                );
+              } else {
+                openDialogue(
+                  'Froid Vloyd',
+                  'Transfer Valedictorian',
+                  "Hmph! I'm the valedictorian transfer. You think your little feelings matter at Nagaraya Society College?",
+                  [
+                    { label: "Challenge Pride in Debate (Boss)", action: () => { closeDialogue(); startBattle('froid_boss'); } },
+                    { label: "Warn Him About Karma", action: () => { state.karma = Math.min(100, state.karma + 5); updateHUD(); closeDialogue(); } }
+                  ]
+                );
+              }
+            }
+          },
+          {
+            id: 'mate1',
+            name: 'Classmate Lira',
+            role: 'Depressed Student',
+            x: -10,
+            z: 7,
+            color: 0xf472b6,
+            interact: () => {
+              if (!state.comforted1) {
+                state.comforted1 = true;
+                state.classmatesComforted++;
+                state.karma = Math.min(100, state.karma + 10);
+                gainXp(25);
+                updateQuests();
+              }
+              openDialogue(
+                'Classmate Lira',
+                'Depressed Student',
+                "Thank you for listening... Everyone laughed when Froid made arrogant remarks. Your empathy gives me courage.",
+                [{ label: "You're Not Alone", action: closeDialogue }]
+              );
+            }
+          },
+          {
+            id: 'mate2',
+            name: 'Classmate Carlo',
+            role: 'Concerned Student',
+            x: 10,
+            z: 7,
+            color: 0x34d399,
+            interact: () => {
+              if (!state.comforted2) {
+                state.comforted2 = true;
+                state.classmatesComforted++;
+                state.karma = Math.min(100, state.karma + 10);
+                gainXp(25);
+                updateQuests();
+              }
+              openDialogue(
+                'Classmate Carlo',
+                'Concerned Student',
+                "I was afraid to speak up against the teasing. Ms. Lufia's lesson reminds us to choose humility over pride.",
+                [{ label: "Stay Strong", action: closeDialogue }]
+              );
+            }
+          }
+        ];
+
+        defs.forEach(d => {
+          const built = createCharacterMesh(d.color, d.hat);
+          built.group.position.set(d.x, 0, d.z);
+          scene.add(built.group);
+          npcs.push({ ...d, mesh: built.group });
+        });
+      }
+
+      function buildEnemies() {
+        const defs = [
+          { id: 'specter1', name: 'Teaser Specter', kind: 'specter', hp: 65, atk: 12, xp: 35, x: -16, z: -6, color: 0xe11d48 },
+          { id: 'imp1', name: 'Rumor Imp', kind: 'imp', hp: 55, atk: 10, xp: 30, x: 16, z: -6, color: 0x9333ea },
+          { id: 'imp2', name: 'Rumor Imp', kind: 'imp', hp: 60, atk: 11, xp: 35, x: 14, z: 16, color: 0x9333ea }
+        ];
+        defs.forEach(d => {
+          const mesh = new THREE.Mesh(
+            new THREE.OctahedronGeometry(1.05, 0),
+            new THREE.MeshStandardMaterial({ color: d.color, emissive: d.color, emissiveIntensity: 0.35, roughness: 0.3 })
+          );
+          mesh.position.set(d.x, 1.8, d.z);
+          mesh.castShadow = true;
+          scene.add(mesh);
+          enemies.push({ ...d, mesh, alive: true });
+        });
+      }
+
+      function buildNotes() {
+        const coords = [[-6, -12], [18, 2], [-18, 14]];
+        coords.forEach(([x, z], idx) => {
+          const mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.9, 1.1, 0.2),
+            new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.45 })
+          );
+          mesh.position.set(x, 1.3, z);
+          scene.add(mesh);
+          notePickups.push({ id: 'note_' + idx, x, z, mesh, collected: false });
+        });
+      }
+
+      function bindInputs() {
+        window.addEventListener('keydown', e => {
+          const k = e.key.toLowerCase();
+          keys[k] = true;
+          if (!state.started) return;
+          if (k === 'e') interactNearest();
+          if (k === ' ') { e.preventDefault(); actionAttack(); }
+          if (k === 'v') toggleCamMode();
+          if (k === 'm') openModal('menu');
+          if (k === 'i') openModal('inventory');
+          if (k === 'k') openModal('skills');
+          if (k === 'q') openModal('quests');
+          if (k === 'c') openModal('codex');
+          if (k === 'escape') { closeModal(); closeDialogue(); }
+        });
+        window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+        const canvas = renderer.domElement;
+        canvas.addEventListener('pointerdown', e => {
+          if (!state.started || isModalOpen()) return;
+          isDragging = true;
+          lastPointer = { x: e.clientX, y: e.clientY };
+          if (e.button === 2) actionAttack();
+        });
+        window.addEventListener('pointermove', e => {
+          if (!isDragging) return;
+          const dx = e.clientX - lastPointer.x;
+          const dy = e.clientY - lastPointer.y;
+          lastPointer = { x: e.clientX, y: e.clientY };
+          yaw -= dx * 0.006;
+          pitch = Math.max(-0.45, Math.min(1.05, pitch + dy * 0.005));
+        });
+        window.addEventListener('pointerup', () => { isDragging = false; });
+        canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+        // Touch D-pad
+        document.querySelectorAll('.touch-dir').forEach(btn => {
+          const dir = btn.dataset.dir;
+          const setDir = v => { touchDirs[dir] = v; };
+          btn.addEventListener('pointerdown', e => { e.preventDefault(); setDir(true); });
+          btn.addEventListener('pointerup', () => setDir(false));
+          btn.addEventListener('pointerleave', () => setDir(false));
+          btn.addEventListener('pointercancel', () => setDir(false));
+        });
+      }
+
+      function onResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+
+      function startGame(initialTab = null) {
+        AudioFX.blip();
+        document.getElementById('title-overlay').classList.add('hidden');
+        state.started = true;
+        toast("Welcome to Nagaraya Society College! Talk to Ms. Lufia near the fountain.");
+        if (initialTab) openModal(initialTab);
+        updateHUD();
+      }
+
+      function isModalOpen() {
+        return !document.getElementById('ui-modal').classList.contains('hidden') ||
+               !document.getElementById('battle-modal').classList.contains('hidden');
+      }
+
+      function toggleCamMode() {
+        AudioFX.blip();
+        state.camMode = state.camMode === '3rd' ? '1st' : '3rd';
+        document.getElementById('hud-cam-mode').textContent = state.camMode;
+        toast(`Camera: ${state.camMode === '3rd' ? 'Third-Person' : 'First-Person'}`);
+      }
+
+      function switchCharacter() {
+        AudioFX.blip();
+        if (state.activeCharacter === 'Soflamya') {
+          state.activeCharacter = 'Froid Vloyd';
+          state.playerClass = 'Valedictorian';
+          playerMesh.children[0].material.color.setHex(0xf59e0b);
+          playerRing.material.color.setHex(0xf59e0b);
+        } else {
+          state.activeCharacter = 'Soflamya';
+          state.playerClass = state.skills.empathy ? 'Counselor' : 'Scholar';
+          playerMesh.children[0].material.color.setHex(0x38bdf8);
+          playerRing.material.color.setHex(0x38bdf8);
+        }
+        toast(`Switched to ${state.activeCharacter} (${state.playerClass})`);
+        updateHUD();
+      }
+
+      function toggleAudio() {
+        const on = AudioFX.toggle();
+        document.getElementById('hud-audio-btn').textContent = `SFX: ${on ? 'ON' : 'OFF'}`;
+      }
+
+      function getEquippedPower() {
+        const pen = state.inventory.find(i => i.id === 'pen');
+        return (state.equipment.weapon === 'Fountain Pen' && pen ? pen.power : 0) + (state.skills.wisdom ? 6 : 0);
+      }
+
+      function getEquippedGuard() {
+        const hp = state.inventory.find(i => i.id === 'headphones');
+        const bg = state.inventory.find(i => i.id === 'badge');
+        let g = 0;
+        if (state.equipment.accessory === 'Quiet Headphones' && hp) g += hp.guard;
+        if (state.equipment.accessory === 'Calm Badge' && bg) g += bg.guard;
+        if (state.skills.composure) g += 8;
+        return g;
+      }
+
+      function actionAttack() {
+        if (!state.started || attackCooldown > 0 || isModalOpen()) return;
+        attackCooldown = 0.65;
+        AudioFX.pulse();
+
+        // Spawn expanding calm pulse ring
+        if (pulseWave) scene.remove(pulseWave);
+        pulseWave = new THREE.Mesh(
+          new THREE.RingGeometry(0.6, 1.1, 24),
+          new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+        );
+        pulseWave.rotation.x = -Math.PI / 2;
+        pulseWave.position.set(playerMesh.position.x, 0.4, playerMesh.position.z);
+        scene.add(pulseWave);
+
+        // Check nearby enemy to trigger debate battle
+        const nearEnemy = enemies.find(e => e.alive && e.mesh.position.distanceTo(playerMesh.position) < 6.5);
+        if (nearEnemy) {
+          startBattle(nearEnemy.id);
+        } else {
+          toast("Calm Pulse released! Approach a Teaser Specter or Rumor Imp to debate.", "border-emerald-400/50 text-emerald-100");
+        }
+      }
+
+      function findNearestInteractable() {
+        let best = null;
+        let bestDist = 5.2;
+
+        npcs.forEach(n => {
+          const d = n.mesh.position.distanceTo(playerMesh.position);
+          if (d < bestDist) { bestDist = d; best = { type: 'npc', data: n, label: `Talk to ${n.name}` }; }
+        });
+
+        enemies.forEach(e => {
+          if (!e.alive) return;
+          const d = e.mesh.position.distanceTo(playerMesh.position);
+          if (d < bestDist) { bestDist = d; best = { type: 'enemy', data: e, label: `Debate ${e.name}` }; }
+        });
+
+        notePickups.forEach(p => {
+          if (p.collected) return;
+          const d = p.mesh.position.distanceTo(playerMesh.position);
+          if (d < bestDist) { bestDist = d; best = { type: 'note', data: p, label: 'Collect Psychology Notes' }; }
+        });
+
+        return best;
+      }
+
+      function interactNearest() {
+        if (!state.started || isModalOpen()) return;
+        const target = findNearestInteractable();
+        if (!target) return;
+        AudioFX.blip();
+        if (target.type === 'npc') target.data.interact();
+        else if (target.type === 'enemy') startBattle(target.data.id);
+        else if (target.type === 'note') {
+          target.data.collected = true;
+          scene.remove(target.data.mesh);
+          state.notesCollected++;
+          const noteItem = state.inventory.find(i => i.id === 'notebook');
+          if (noteItem) noteItem.qty = state.notesCollected;
+          gainXp(20);
+          updateQuests();
+          toast(`Collected Psychology Notes (${state.notesCollected}/3)!`, "border-amber-400/50 text-amber-100");
+        }
+      }
+
+      function openDialogue(speaker, role, text, choices) {
+        document.getElementById('dlg-speaker').textContent = speaker;
+        document.getElementById('dlg-role').textContent = role;
+        document.getElementById('dlg-text').textContent = text;
+        const wrap = document.getElementById('dlg-choices');
+        wrap.innerHTML = '';
+        choices.forEach(c => {
+          const btn = document.createElement('button');
+          btn.className = 'rpg-btn px-3.5 py-2 text-xs font-bold cursor-pointer';
+          btn.textContent = c.label;
+          btn.onclick = () => { AudioFX.blip(); c.action(); };
+          wrap.appendChild(btn);
+        });
+        const modal = document.getElementById('dialogue-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeDialogue() {
+        const modal = document.getElementById('dialogue-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      // Turn-Based Resolve Battle
+      function startBattle(enemyId) {
+        closeDialogue();
+        let enemyObj;
+        if (enemyId === 'froid_boss') {
+          enemyObj = { id: 'froid_boss', name: 'Boss: Pride Valedictorian Froid Vloyd', hp: 140, maxHp: 140, atk: 16, xp: 90, isBoss: true };
+        } else {
+          const found = enemies.find(e => e.id === enemyId);
+          if (!found || !found.alive) return;
+          enemyObj = { id: found.id, name: found.name, hp: found.hp, maxHp: found.hp, atk: found.atk, xp: found.xp, isBoss: false };
+        }
+
+        state.battle = {
+          enemy: enemyObj,
+          guardNext: false,
+          busy: false,
+          logs: [`Debate started against ${enemyObj.name}! Use Empathy, Logic, Calm Breath, or Redemption.`]
+        };
+
+        const modal = document.getElementById('battle-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        renderBattle();
+      }
+
+      function renderBattle() {
+        const b = state.battle;
+        if (!b) return;
+        document.getElementById('battle-enemy-name').textContent = b.enemy.name;
+        document.getElementById('battle-player-name').textContent = `${state.activeCharacter} (Lv.${state.level})`;
+        document.getElementById('battle-player-hp').textContent = `${Math.max(0, Math.round(state.hp))}/${state.maxHp} HP`;
+        document.getElementById('battle-player-hp-bar').style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
+        document.getElementById('battle-player-mp').textContent = `MP: ${state.mp}/${state.maxMp}`;
+
+        document.getElementById('battle-enemy-hp').textContent = `${Math.max(0, Math.round(b.enemy.hp))}/${b.enemy.maxHp}`;
+        document.getElementById('battle-enemy-hp-bar').style.width = `${Math.max(0, (b.enemy.hp / b.enemy.maxHp) * 100)}%`;
+        document.getElementById('battle-enemy-intent').textContent = `Intent: ${b.enemy.isBoss ? 'Valedictorian Mockery' : 'Teasing Rumor'}`;
+
+        const logEl = document.getElementById('battle-log');
+        logEl.innerHTML = b.logs.map(l => `<div>${l}</div>`).join('');
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+
+      function battleMove(move) {
+        const b = state.battle;
+        if (!b || b.busy) return;
+        const pwr = getEquippedPower() + state.level * 4;
+
+        if (move === 'empathy') {
+          AudioFX.pulse();
+          const dmg = Math.round(pwr * 1.15);
+          b.enemy.hp -= dmg;
+          b.logs.push(`<span class="text-indigo-300 font-semibold">${state.activeCharacter}</span> uses Empathy Strike for <span class="text-amber-300">${dmg}</span> resolve damage.`);
+        } else if (move === 'logic') {
+          if (state.mp < 15) return toast("Not enough MP for Logic Shield!");
+          state.mp -= 15;
+          b.guardNext = true;
+          AudioFX.heal();
+          const dmg = Math.round(pwr * 0.85);
+          b.enemy.hp -= dmg;
+          b.logs.push(`<span class="text-emerald-300 font-semibold">Logic Shield</span> raised! Dealt ${dmg} and reduced next incoming tease.`);
+        } else if (move === 'calm') {
+          if (state.mp < 10) return toast("Not enough MP for Calm Breath!");
+          state.mp -= 10;
+          AudioFX.heal();
+          const heal = 25 + (state.skills.composure ? 10 : 0);
+          state.hp = Math.min(state.maxHp, state.hp + heal);
+          b.logs.push(`<span class="text-sky-300 font-semibold">Calm Breath</span> restored ${heal} HP.`);
+        } else if (move === 'redemption') {
+          if (state.mp < 25) return toast("Not enough MP for Redemption!");
+          state.mp -= 25;
+          AudioFX.levelUp();
+          const dmg = Math.round(pwr * (b.enemy.isBoss ? 1.75 : 1.4));
+          b.enemy.hp -= dmg;
+          state.karma = Math.min(100, state.karma + 8);
+          b.logs.push(`<span class="text-amber-300 font-bold">Redemption!</span> Ms. Lufia's moral lesson struck pride for ${dmg} damage!`);
+        }
+
+        renderBattle();
+        if (b.enemy.hp <= 0) {
+          finishBattle(true);
+          return;
+        }
+
+        b.busy = true;
+        setTimeout(() => {
+          if (!state.battle) return;
+          AudioFX.hit();
+          const guard = getEquippedGuard() + (b.guardNext ? 10 : 0);
+          b.guardNext = false;
+          const incoming = Math.max(3, b.enemy.atk - guard);
+          state.hp = Math.max(0, state.hp - incoming);
+          b.logs.push(`<span class="text-rose-300 font-semibold">${b.enemy.name}</span> teases for ${incoming} damage.`);
+          b.busy = false;
+          renderBattle();
+
+          if (state.hp <= 0) {
+            state.hp = Math.round(state.maxHp * 0.6);
+            toast("Your resolve wavered—Ms. Lufia restored you at the courtyard.");
+            playerMesh.position.set(0, 0, 12);
+            closeBattle();
+          }
+        }, 550);
+      }
+
+      function finishBattle(victory) {
+        const b = state.battle;
+        closeBattle();
+        if (!victory) return;
+
+        AudioFX.levelUp();
+        gainXp(b.enemy.xp);
+        state.mp = Math.min(state.maxMp, state.mp + 15);
+
+        if (b.enemy.isBoss) {
+          state.froidRedeemed = true;
+          state.karma = Math.min(100, state.karma + 25);
+          updateQuests();
+          openDialogue(
+            'Froid Vloyd',
+            'Redeemed Valedictorian',
+            "I see it now... Pride from teasing only brings deceitfulness and cowardice. Thank you, Soflamya, and thank you, Ms. Lufia. I will never provoke pride again.",
+            [{ label: "Accept Redemption", action: closeDialogue }]
+          );
+        } else {
+          const target = enemies.find(e => e.id === b.enemy.id);
+          if (target) {
+            target.alive = false;
+            scene.remove(target.mesh);
+          }
+          state.rumorsStopped++;
+          state.karma = Math.min(100, state.karma + 8);
+          updateQuests();
+          toast(`Resolved ${b.enemy.name}! (+${b.enemy.xp} XP)`, "border-emerald-400/50 text-emerald-100");
+        }
+        updateHUD();
+      }
+
+      function closeBattle() {
+        state.battle = null;
+        const modal = document.getElementById('battle-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      function gainXp(amount) {
+        state.xp += amount;
+        while (state.xp >= state.xpToNext) {
+          state.xp -= state.xpToNext;
+          state.level++;
+          state.xpToNext = Math.round(state.xpToNext * 1.35);
+          state.sp += 1;
+          state.maxHp += 15;
+          state.maxMp += 10;
+          state.hp = state.maxHp;
+          state.mp = state.maxMp;
+          AudioFX.levelUp();
+          toast(`Level Up! Now Lv.${state.level} (+1 Skill Point)`, "border-amber-400/60 text-amber-200");
+        }
+        updateHUD();
+      }
+
+      function updateQuests() {
+        const qMain = state.quests.find(q => q.id === 'main');
+        const qNotes = state.quests.find(q => q.id === 'notes');
+        const qComfort = state.quests.find(q => q.id === 'comfort');
+        const qRumors = state.quests.find(q => q.id === 'rumors');
+
+        if (state.froidRedeemed) qMain.done = true;
+        if (state.notesCollected >= 3) qNotes.done = true;
+        if (state.classmatesComforted >= 2) qComfort.done = true;
+        if (state.rumorsStopped >= 2) qRumors.done = true;
+
+        const titleEl = document.getElementById('hud-quest-title');
+        const descEl = document.getElementById('hud-quest-desc');
+        if (state.froidRedeemed) {
+          titleEl.textContent = "Campus Harmony Restored!";
+          descEl.textContent = "Froid Vloyd redeemed. Read the Moral Lesson in Story Codex.";
+        } else if (state.lectureDone) {
+          titleEl.textContent = "Confront Pride Valedictorian Froid";
+          descEl.textContent = "Head north to the lecture hall and challenge Froid in debate.";
+        }
+        const badge = document.getElementById('hud-redeemed-badge');
+        badge.textContent = state.froidRedeemed ? 'Froid: Redeemed' : 'Froid: Pride';
+        badge.className = state.froidRedeemed
+          ? 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200'
+          : 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300';
+      }
+
+      function updateHUD() {
+        document.getElementById('hud-char-badge').textContent = state.activeCharacter;
+        document.getElementById('hud-class-badge').textContent = state.playerClass;
+        document.getElementById('hud-level').textContent = state.level;
+        document.getElementById('hud-sp').textContent = `${state.sp} SP`;
+        document.getElementById('hud-hp-text').textContent = `${Math.round(state.hp)} / ${state.maxHp}`;
+        document.getElementById('hud-hp-bar').style.width = `${(state.hp / state.maxHp) * 100}%`;
+        document.getElementById('hud-mp-text').textContent = `${Math.round(state.mp)} / ${state.maxMp}`;
+        document.getElementById('hud-mp-bar').style.width = `${(state.mp / state.maxMp) * 100}%`;
+        document.getElementById('hud-xp-text').textContent = `${state.xp}/${state.xpToNext}`;
+        document.getElementById('hud-xp-bar').style.width = `${(state.xp / state.xpToNext) * 100}%`;
+        document.getElementById('hud-karma-text').textContent = state.karma;
+        document.getElementById('hud-karma-bar').style.width = `${state.karma}%`;
+      }
+
+      // Modals
+      function openModal(tab = 'menu') {
+        state.modalTab = tab;
+        const modal = document.getElementById('ui-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        document.querySelectorAll('.modal-tab').forEach(btn => {
+          const active = btn.dataset.tab === tab;
+          btn.className = `modal-tab px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${active ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'}`;
+          btn.onclick = () => openModal(btn.dataset.tab);
+        });
+        renderModalBody(tab);
+      }
+
+      function closeModal() {
+        const modal = document.getElementById('ui-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      function renderModalBody(tab) {
+        const body = document.getElementById('modal-body');
+        if (tab === 'menu') {
+          body.innerHTML = `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-700">
+                <div class="text-xs text-slate-400">Active Protagonist</div>
+                <div class="text-lg font-extrabold text-amber-300">${state.activeCharacter}</div>
+                <div class="text-xs text-slate-300 mt-1">Class: ${state.playerClass} · Level ${state.level}</div>
+                <button onclick="Game.switchCharacter(); Game.renderModalBody('menu');" class="rpg-btn mt-3 px-3 py-1.5 text-xs font-bold cursor-pointer">Switch Hero</button>
+              </div>
+              <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-700">
+                <div class="text-xs text-slate-400">Combat Ratings</div>
+                <div class="text-sm font-semibold text-white mt-1">Resolve Power: ${getEquippedPower() + state.level * 4}</div>
+                <div class="text-sm font-semibold text-emerald-300">Guard: ${getEquippedGuard()}</div>
+                <div class="text-sm font-semibold text-amber-300">Karma: ${state.karma}/100</div>
+              </div>
+            </div>
+          `;
+        } else if (tab === 'inventory') {
+          body.innerHTML = state.inventory.map(item => {
+            const equipped = state.equipment.weapon === item.name || state.equipment.accessory === item.name;
+            let actionBtn = '';
+            if (item.type === 'consumable') {
+              actionBtn = `<button onclick="Game.useItem('${item.id}')" class="rpg-btn-emerald px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer">Use (${item.qty})</button>`;
+            } else if (item.type === 'weapon' || item.type === 'accessory') {
+              actionBtn = `<button onclick="Game.equipItem('${item.id}')" class="rpg-btn px-3 py-1.5 text-xs font-bold cursor-pointer">${equipped ? 'Equipped' : 'Equip'}</button>`;
+            }
+            return `
+              <div class="flex items-center justify-between gap-3 bg-slate-900/80 p-3.5 rounded-xl border border-slate-700">
+                <div>
+                  <div class="font-bold text-white">${item.name}</div>
+                  <div class="text-xs text-slate-300">${item.desc}</div>
+                </div>
+                ${actionBtn}
+              </div>
+            `;
+          }).join('');
+        } else if (tab === 'skills') {
+          const nodes = [
+            { id: 'empathy', name: 'Empathy Resonance', branch: 'Empathy', desc: 'Unlocks Counselor class & stronger debate empathy.' },
+            { id: 'wisdom', name: 'Psychology Wisdom', branch: 'Wisdom', desc: '+6 Resolve Power in debate battles.' },
+            { id: 'composure', name: 'Calm Composure', branch: 'Composure', desc: '+8 Guard & +10 Calm Breath healing.' }
+          ];
+          body.innerHTML = `<div class="text-xs text-emerald-300 font-bold mb-2">Available Skill Points: ${state.sp} SP</div>` +
+            nodes.map(n => {
+              const unlocked = state.skills[n.id];
+              return `
+                <div class="flex items-center justify-between gap-3 bg-slate-900/80 p-3.5 rounded-xl border border-slate-700">
+                  <div>
+                    <div class="font-bold text-amber-300">${n.name} <span class="text-xs text-slate-400">(${n.branch})</span></div>
+                    <div class="text-xs text-slate-300">${n.desc}</div>
+                  </div>
+                  <button onclick="Game.unlockSkill('${n.id}')" ${unlocked || state.sp <= 0 ? 'disabled' : ''} class="rpg-btn-gold px-3 py-1.5 text-xs font-bold rounded-lg cursor-pointer disabled:opacity-40">
+                    ${unlocked ? 'Unlocked' : 'Unlock (1 SP)'}
+                  </button>
+                </div>
+              `;
+            }).join('');
+        } else if (tab === 'quests') {
+          body.innerHTML = state.quests.map(q => `
+            <div class="bg-slate-900/80 p-3.5 rounded-xl border ${q.done ? 'border-emerald-500/50' : 'border-slate-700'}">
+              <div class="flex items-center justify-between">
+                <div class="font-bold ${q.done ? 'text-emerald-300' : 'text-white'}">${q.main ? '[MAIN] ' : '[SIDE] '}${q.title}</div>
+                <span class="text-xs font-bold ${q.done ? 'text-emerald-400' : 'text-amber-300'}">${q.done ? 'Completed' : 'Active'}</span>
+              </div>
+              <div class="text-xs text-slate-300 mt-1">${q.desc}</div>
+            </div>
+          `).join('');
+        } else if (tab === 'codex') {
+          body.innerHTML = `
+            <div class="bg-slate-900/80 p-4 rounded-xl border border-amber-400/30 space-y-3">
+              <div class="text-base font-extrabold text-amber-300">${STORY_DATA.title}</div>
+              <div class="text-xs text-slate-400">${STORY_DATA.author} · ${STORY_DATA.date}</div>
+              <p class="text-sm text-slate-100 leading-relaxed">${STORY_DATA.text}</p>
+              <div class="p-3 rounded-lg bg-indigo-950/70 border border-indigo-400/30 text-xs sm:text-sm font-semibold text-indigo-200">
+                ${STORY_DATA.moral}
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      function useItem(id) {
+        const item = state.inventory.find(i => i.id === id);
+        if (!item || item.qty <= 0) return;
+        item.qty--;
+        state.hp = Math.min(state.maxHp, state.hp + 35);
+        state.mp = Math.min(state.maxMp, state.mp + 15);
+        AudioFX.heal();
+        updateHUD();
+        renderModalBody('inventory');
+        toast(`Used ${item.name}! Restored 35 HP & 15 MP.`);
+      }
+
+      function equipItem(id) {
+        const item = state.inventory.find(i => i.id === id);
+        if (!item) return;
+        if (item.type === 'weapon') state.equipment.weapon = item.name;
+        if (item.type === 'accessory') state.equipment.accessory = item.name;
+        AudioFX.blip();
+        renderModalBody('inventory');
+        toast(`Equipped ${item.name}!`);
+      }
+
+      function unlockSkill(id) {
+        if (state.sp <= 0 || state.skills[id]) return;
+        state.sp--;
+        state.skills[id] = true;
+        if (id === 'empathy' && state.activeCharacter === 'Soflamya') state.playerClass = 'Counselor';
+        AudioFX.levelUp();
+        updateHUD();
+        renderModalBody('skills');
+        toast("Skill unlocked!");
+      }
+
+      function drawMinimap() {
+        if (!minimapCtx) return;
+        const c = minimapCtx;
+        const w = 112, h = 112;
+        c.clearRect(0, 0, w, h);
+
+        const scale = 1.35;
+        const toMap = (x, z) => [w / 2 + x * scale, h / 2 + z * scale];
+
+        // Fountain
+        c.fillStyle = '#38bdf8';
+        c.beginPath();
+        c.arc(w / 2, h / 2, 5, 0, Math.PI * 2);
+        c.fill();
+
+        // NPCs
+        npcs.forEach(n => {
+          const [mx, mz] = toMap(n.mesh.position.x, n.mesh.position.z);
+          c.fillStyle = n.id === 'froid' ? (state.froidRedeemed ? '#34d399' : '#f59e0b') : '#c084fc';
+          c.fillRect(mx - 2.5, mz - 2.5, 5, 5);
+        });
+
+        // Enemies
+        enemies.forEach(e => {
+          if (!e.alive) return;
+          const [mx, mz] = toMap(e.mesh.position.x, e.mesh.position.z);
+          c.fillStyle = '#fb7185';
+          c.beginPath();
+          c.arc(mx, mz, 2.8, 0, Math.PI * 2);
+          c.fill();
+        });
+
+        // Player
+        const [px, pz] = toMap(playerMesh.position.x, playerMesh.position.z);
+        c.fillStyle = '#ffffff';
+        c.beginPath();
+        c.arc(px, pz, 3.8, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      function update(dt) {
+        if (attackCooldown > 0) attackCooldown -= dt;
+
+        // Animate pulse wave
+        if (pulseWave) {
+          pulseWave.scale.multiplyScalar(1 + dt * 7);
+          pulseWave.material.opacity -= dt * 1.9;
+          if (pulseWave.material.opacity <= 0) {
+            scene.remove(pulseWave);
+            pulseWave = null;
+          }
+        }
+
+        // Animate enemies & notes
+        const t = performance.now() * 0.002;
+        enemies.forEach((e, i) => {
+          if (!e.alive) return;
+          e.mesh.position.y = 1.8 + Math.sin(t + i) * 0.25;
+          e.mesh.rotation.y += dt * 1.4;
+        });
+        notePickups.forEach((p, i) => {
+          if (p.collected) return;
+          p.mesh.position.y = 1.3 + Math.sin(t * 1.4 + i) * 0.2;
+          p.mesh.rotation.y += dt * 1.6;
+        });
+
+        // Movement
+        if (state.started && !isModalOpen()) {
+          let moveF = 0, moveR = 0;
+          if (keys['w'] || keys['arrowup'] || touchDirs.up) moveF += 1;
+          if (keys['s'] || keys['arrowdown'] || touchDirs.down) moveF -= 1;
+          if (keys['d'] || keys['arrowright'] || touchDirs.right) moveR += 1;
+          if (keys['a'] || keys['arrowleft'] || touchDirs.left) moveR -= 1;
+
+          if (moveF !== 0 || moveR !== 0) {
+            const len = Math.hypot(moveF, moveR);
+            moveF /= len; moveR /= len;
+            const speed = 9.5 * dt;
+            const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
+            const dx = (-sinY * moveF + cosY * moveR) * speed;
+            const dz = (-cosY * moveF - sinY * moveR) * speed;
+
+            const nx = Math.max(-44, Math.min(44, playerMesh.position.x + dx));
+            const nz = Math.max(-44, Math.min(44, playerMesh.position.z + dz));
+
+            const blocked = colliders.some(c => Math.hypot(nx - c.x, nz - c.z) < c.radius + 0.75);
+            if (!blocked) {
+              playerMesh.position.x = nx;
+              playerMesh.position.z = nz;
+              playerMesh.rotation.y = Math.atan2(dx, dz);
+            }
+          }
+        }
+
+        // Camera update (3rd or 1st person)
+        if (state.camMode === '1st') {
+          camera.position.set(playerMesh.position.x, 2.55, playerMesh.position.z);
+          camera.rotation.order = 'YXZ';
+          camera.rotation.y = yaw;
+          camera.rotation.x = -pitch * 0.6;
+        } else {
+          const dist = 10.5;
+          const cx = playerMesh.position.x + Math.sin(yaw) * Math.cos(pitch) * dist;
+          const cy = Math.max(2.2, playerMesh.position.y + Math.sin(pitch) * dist + 2.2);
+          const cz = playerMesh.position.z + Math.cos(yaw) * Math.cos(pitch) * dist;
+          camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.14);
+          camera.lookAt(playerMesh.position.x, 1.8, playerMesh.position.z);
+        }
+
+        // Interact prompt
+        const prompt = document.getElementById('interact-prompt');
+        const nearest = findNearestInteractable();
+        if (state.started && nearest && !isModalOpen()) {
+          document.getElementById('interact-label').textContent = nearest.label;
+          prompt.classList.remove('hidden');
+        } else {
+          prompt.classList.add('hidden');
+        }
+
+        drawMinimap();
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        try {
+          update(dt);
+          renderer.render(scene, camera);
+        } catch (err) {
+          console.error('Render loop error:', err);
+        }
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('load', () => {
+        try {
+          initThree();
+          updateHUD();
+          updateQuests();
+          requestAnimationFrame(loop);
+        } catch (err) {
+          console.error('Initialization error:', err);
+          toast('WebGL initialization failed. Please refresh the page.');
+        }
+      });
+
+      return {
+        startGame,
+        toggleCamMode,
+        switchCharacter,
+        toggleAudio,
+        actionAttack,
+        interactNearest,
+        closeDialogue,
+        battleMove,
+        openModal,
+        closeModal,
+        renderModalBody,
+        useItem,
+        equipItem,
+        unlockSkill
+      };
+    })();
+  </script>
+</body>
+</html>
